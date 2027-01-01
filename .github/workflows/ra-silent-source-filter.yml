@@ -1,4 +1,4 @@
-name: RA private silent-source delta
+name: RA nonaudio source delta
 on:
   push:
     branches: [test/ra-silent-source-filter]
