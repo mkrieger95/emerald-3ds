@@ -7,9 +7,10 @@ typedef enum {
     CTR_RA_OFF, CTR_RA_SIGN_IN, CTR_RA_LOADING, CTR_RA_VIEWING,
     CTR_RA_RECONNECT, CTR_RA_ERROR, CTR_RA_STOPPING
 } CtrRaStatus;
+typedef enum { CTR_RA_ALL, CTR_RA_MET, CTR_RA_REMAINING } CtrRaFilter;
 typedef struct {
     uint32_t id, points;
-    bool unsupported;
+    bool unsupported, met;
     uint8_t unlocked;
     char title[96], progress[24];
 } CtrRaRow;

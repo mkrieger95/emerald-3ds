@@ -15,7 +15,7 @@ struct CtrRaSession {
     uint64_t now, nextRetry, noticeUntil;
     unsigned retries;
     uint8_t accountPending, accountChecks;
-    bool shouldLoad, haveFrame, haveGame;
+    bool shouldLoad, haveFrame, haveGame, clientWarning;
     CtrRaGameContext game;
     CtrRaLocalApprentice apprentice;
     uint8_t apprenticeAvailable, apprenticeOfficialUnlocked[2];
@@ -305,24 +305,37 @@ const char *CtrRaSession_StatusText(const CtrRaSession *s)
     }
 }
 
-size_t CtrRaSession_Rows(CtrRaSession *s, size_t offset, CtrRaRow *rows, size_t count)
+size_t CtrRaSession_FilteredRows(CtrRaSession *s, CtrRaFilter filter, size_t offset, CtrRaRow *rows, size_t count)
 {
     rc_client_achievement_list_t *list;
     size_t total = 0, written = 0;
     if (!s || s->status != CTR_RA_VIEWING) return 0;
     list = CtrRaPreview_List(s->preview);
     if (!list) return 0;
+    s->clientWarning = false;
     for (uint32_t b = 0; b < list->num_buckets; ++b) {
         const rc_client_achievement_bucket_t *bucket = &list->buckets[b];
-        for (uint32_t i = 0; i < bucket->num_achievements; ++i, ++total) {
+        for (uint32_t i = 0; i < bucket->num_achievements; ++i) {
             const rc_client_achievement_t *a = bucket->achievements[i];
-            if (total < offset || !rows || written == count) continue;
-            CtrRaRow *row = &rows[written++];
-            memset(row, 0, sizeof(*row));
+            /* RA injects this server-side diagnostic for unrecognised clients.
+             * Keep the warning visible separately, not as a playable unlock. */
+            if (a->id >= 101000001 && a->title &&
+                !strcmp(a->title, "Warning: Unknown Emulator")) {
+                s->clientWarning = true;
+                continue;
+            }
+            /* Counting the unfiltered list need not format or inspect each row. */
+            if (filter == CTR_RA_ALL && (total < offset || !rows || written == count)) {
+                ++total;
+                continue;
+            }
+            CtrRaRow value = {0};
+            CtrRaRow *row = &value;
             row->id = a->id; row->points = a->points;
             CtrRaRuleStatus verified;
             bool accountKnown = CtrRaPreview_RuleStatus(s->preview, a->id, &verified);
             row->unlocked = accountKnown ? verified.accountUnlocked : 0;
+            row->met = row->unlocked || (accountKnown && verified.verified);
             row->unsupported = !accountKnown || (!row->unlocked && !verified.available);
             snprintf(row->title, sizeof(row->title), "%s", a->title ? a->title : "");
             if (accountKnown) {
@@ -340,6 +353,7 @@ size_t CtrRaSession_Rows(CtrRaSession *s, size_t offset, CtrRaRow *rows, size_t 
                  * response can independently identify prior earned credit. */
                 row->unlocked = s->apprenticeOfficialUnlocked[a->id - 537238];
                 row->unsupported = !row->unlocked;
+                row->met = row->unlocked || (s->apprentice.seen & localMask);
                 if (row->unlocked) {
                     snprintf(row->progress,sizeof(row->progress),"Earned");
                 } else {
@@ -350,10 +364,23 @@ size_t CtrRaSession_Rows(CtrRaSession *s, size_t offset, CtrRaRow *rows, size_t 
                              ? "Local met; no credit" : "No RA credit");
                 }
             }
+            if ((filter == CTR_RA_MET && !row->met) ||
+                (filter == CTR_RA_REMAINING && row->met)) continue;
+            if (total >= offset && rows && written < count)
+                rows[written++] = value;
+            ++total;
         }
     }
     rc_client_destroy_achievement_list(list);
     return total;
+}
+size_t CtrRaSession_Rows(CtrRaSession *s, size_t offset, CtrRaRow *rows, size_t count)
+{
+    return CtrRaSession_FilteredRows(s, CTR_RA_ALL, offset, rows, count);
+}
+bool CtrRaSession_ClientWarning(CtrRaSession *s)
+{
+    return s && s->status == CTR_RA_VIEWING && s->clientWarning;
 }
 
 const char *CtrRaSession_Notice(const CtrRaSession *s)

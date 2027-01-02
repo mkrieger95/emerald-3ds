@@ -28,6 +28,8 @@ bool CtrRaSession_Credentials(CtrRaSession *session, char *user, size_t userSize
 CtrRaStatus CtrRaSession_Status(const CtrRaSession *session);
 const char *CtrRaSession_StatusText(const CtrRaSession *session);
 size_t CtrRaSession_Rows(CtrRaSession *session, size_t offset, CtrRaRow *rows, size_t count);
+size_t CtrRaSession_FilteredRows(CtrRaSession *session, CtrRaFilter filter, size_t offset, CtrRaRow *rows, size_t count);
+bool CtrRaSession_ClientWarning(CtrRaSession *session);
 const char *CtrRaSession_Notice(const CtrRaSession *session);
 size_t CtrRaSession_Denied(const CtrRaSession *session, CtrRaDeniedRead *out,
                            size_t capacity, bool *overflow);

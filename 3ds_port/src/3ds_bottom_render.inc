@@ -399,8 +399,19 @@ static void Render(const ViewState *s)
     if (s->mode == MODE_FIELD && s->screen == SCR_MAP && !s->native &&
         !s->fm.count && !s->fl.count && CtrRaDevice_Notice()) {
         const char *notice = CtrRaDevice_Notice();
-        FillRect(AREA_X + 4, AREA_Y + 4, AREA_W - 8, 20, sStyle[STYLE_INK].fg);
-        TextIn(Ascii(notice), AREA_X + 8, AREA_Y + 4, AREA_W - 16, 20, &sSmall, 'c', STYLE_WHITE, 6);
+        const char *heading = "Achievement met (preview)";
+        const char *title = notice;
+        if (!strncmp(notice, "Preview: ", 9)) title = notice + 9;
+        else if (!strncmp(notice, "Modified preview: ", 18)) {
+            heading = "Achievement met (modified preview)"; title = notice + 18;
+        } else if (!strncmp(notice, "Assist preview: ", 16)) {
+            heading = "Achievement met (assist preview)"; title = notice + 16;
+        } else heading = "Local notice - no RA credit";
+        FillRect(AREA_X + 4, AREA_Y + 4, AREA_W - 8, 32, sStyle[STYLE_INK].fg);
+        TextIn(Ascii(heading), AREA_X + 8, AREA_Y + 4, AREA_W - 16, 15, &sSmall, 'c', STYLE_WHITE, 6);
+        const u8 *label = Ascii(title);
+        TextIn(label, AREA_X + 8, AREA_Y + 19, AREA_W - 16, 16,
+               FitFont(&sSmall, label, AREA_W - 28), 'c', STYLE_WHITE, 6);
     }
 #endif
     phase[3] = CtrPlatform_Ticks();

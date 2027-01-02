@@ -608,13 +608,13 @@ static void StepRow(const OptRow *r, bool8 back)
     if (r->def->type == ROW_EXTRA && !strcmp(r->extra->key, "ra_vault")) {
         if (!back) {
             CtrRaDevice_Vault();
-            sRaPage = 0; sOptPopup = OPT_POPUP_RA; sForceRedraw = TRUE;
+            sRaOffset = 0; sRaFilter = CTR_RA_ALL; sOptPopup = OPT_POPUP_RA; sForceRedraw = TRUE;
         }
         return;
     }
 #endif
     if (r->def->type == ROW_EXTRA && !strcmp(r->extra->key, "ra_preview")) {
-        if (!back) { sRaPage = 0; sOptPopup = OPT_POPUP_RA; sForceRedraw = TRUE; }
+        if (!back) { sRaOffset = 0; sRaFilter = CTR_RA_ALL; sOptPopup = OPT_POPUP_RA; sForceRedraw = TRUE; }
         return;
     }
 #endif
@@ -962,7 +962,42 @@ static void PopupButton(int x, int w, Rgb colour, const char *label, u8 hit, boo
 }
 
 #ifdef CTR_RA_PREVIEW
-#define RA_ROWS 3
+#define RA_LIST_Y (POP_Y + 58)
+#define RA_LIST_H (POP_BUTTON_Y - 14 - RA_LIST_Y)
+#define RA_PITCH 13
+#define RA_ROWS (RA_LIST_H / RA_PITCH)
+static size_t RaMaxOffset(void)
+{
+    return sRaTotal > RA_ROWS ? sRaTotal - RA_ROWS : 0;
+}
+static void RaScroll(int delta)
+{
+    size_t max = RaMaxOffset();
+    if (sRaOffset > max) sRaOffset = max;
+    if (delta < 0) {
+        size_t step = (size_t)(-delta);
+        sRaOffset = sRaOffset > step ? sRaOffset - step : 0;
+    } else {
+        size_t step = (size_t)delta;
+        sRaOffset = step < max - sRaOffset
+            ? sRaOffset + step : max;
+    }
+    sForceRedraw = TRUE;
+}
+static void RaScrollTo(int y)
+{
+    int pos = y - RA_LIST_Y;
+    if (pos < 0) pos = 0;
+    if (pos >= RA_LIST_H) pos = RA_LIST_H - 1;
+    sRaOffset = RaMaxOffset() * (size_t)pos / (RA_LIST_H - 1);
+    sForceRedraw = TRUE;
+}
+static void RaFilter(CtrRaFilter filter)
+{
+    sRaFilter = filter;
+    sRaOffset = 0;
+    sForceRedraw = TRUE;
+}
 static void DrawRaPopupButtons(const ViewState *s, size_t total)
 {
     int buttons = 3;
@@ -990,51 +1025,77 @@ static void DrawRaPopup(const ViewState *s)
 {
     CtrRaRow rows[RA_ROWS] = {0};
     char line[160];
-    size_t total = CtrRaDevice_Rows(sRaPage * RA_ROWS, rows, RA_ROWS);
-    int top = POP_Y + 28;
-    if (sRaPage && sRaPage * RA_ROWS >= total) {
-        sRaPage = 0;
-        total = CtrRaDevice_Rows(0, rows, RA_ROWS);
+    size_t all = CtrRaDevice_Rows(0, NULL, 0);
+    sRaBrowsing = all != 0;
+    sRaTotal = sRaBrowsing
+        ? CtrRaDevice_FilteredRows(sRaFilter, sRaOffset, rows, RA_ROWS) : 0;
+    if (sRaOffset > RaMaxOffset()) {
+        sRaOffset = RaMaxOffset();
+        if (sRaBrowsing)
+            CtrRaDevice_FilteredRows(sRaFilter, sRaOffset, rows, RA_ROWS);
     }
     Plate(POP_X, POP_Y, POP_W, POP_H, sCreamPlate, PLATE_STATE_NORMAL);
-    TextIn(Ascii("RETROACHIEVEMENTS PREVIEW"), POP_X, POP_Y + 5,
-           POP_W, 18, &sSmall, 'c', STYLE_INK, 6);
-    TextIn(Ascii(CtrRaDevice_Status()), POP_X + 5, top - 4,
+    TextIn(Ascii(CtrRaDevice_ClientWarning() ? "RA PREVIEW - UNRECOGNIZED CLIENT"
+                                            : "RETROACHIEVEMENTS PREVIEW"),
+           POP_X, POP_Y + 5, POP_W, 18, &sSmall, 'c', STYLE_INK, 6);
+    TextIn(Ascii(CtrRaDevice_Status()), POP_X + 5, POP_Y + 24,
            POP_W - 10, 16, &sSmall, 'c', STYLE_RED, 6);
-    for (size_t i = 0; i < RA_ROWS && sRaPage * RA_ROWS + i < total; ++i) {
-        snprintf(line, sizeof(line), "%s%s  %s", rows[i].unsupported ? "[?] " : "", rows[i].title, rows[i].progress);
-        TextIn(Ascii(line), POP_X + 8, top + 14 + (int)i * 13,
-               POP_W - 16, 13, &sSmall, 'l', STYLE_INK, 6);
-    }
-    if (total) {
-        snprintf(line, sizeof(line), "%lu-%lu of %lu | %s",
-                 (unsigned long)(sRaPage * RA_ROWS + 1),
-                 (unsigned long)(sRaPage * RA_ROWS + RA_ROWS < total ? sRaPage * RA_ROWS + RA_ROWS : total),
-                 (unsigned long)total, CtrRaDevice_Compatibility());
+    if (sRaBrowsing) {
+        static const char *labels[] = {"ALL", "MET", "REMAINING"};
+        int bw = (POP_W - 24) / 3;
+        for (int i = 0; i < 3; ++i) {
+            int x = POP_X + 6 + i * (bw + 6);
+            int y = POP_Y + 40;
+            Plate(x, y, bw, 17, sRaFilter == (CtrRaFilter)i ? sEmerald : sSlate, PLATE_STATE_NORMAL);
+            TextIn(Ascii(labels[i]), x, y, bw, 17, &sSmall, 'c', STYLE_WHITE, 3);
+            AddHit(x, y, bw, 17, HIT_RA_ALL + i);
+        }
+        int listW = POP_W - 36;
+        for (size_t i = 0; i < RA_ROWS && sRaOffset + i < sRaTotal; ++i) {
+            int y = RA_LIST_Y + (int)i * RA_PITCH;
+            snprintf(line, sizeof(line), "%s%s", rows[i].unsupported ? "[?] " : "", rows[i].title);
+            const u8 *title = Ascii(line);
+            TextIn(title, POP_X + 8, y, listW - 105, RA_PITCH,
+                   FitFont(&sSmall, title, listW - 111), 'l', STYLE_INK, 3);
+            const u8 *progress = Ascii(rows[i].progress);
+            TextIn(progress, POP_X + 8 + listW - 105, y, 105, RA_PITCH,
+                   FitFont(&sSmall, progress, 99), 'r', rows[i].met ? STYLE_INK : STYLE_GRAY, 3);
+        }
+        AddHit(POP_X + 6, RA_LIST_Y, listW, RA_LIST_H, HIT_RA_LIST);
+        if (sRaTotal > RA_ROWS) {
+            int x = POP_X + POP_W - 25;
+            int thumb = RA_LIST_H * RA_ROWS / (int)sRaTotal;
+            if (thumb < 9) thumb = 9;
+            int y = RA_LIST_Y + (int)(sRaOffset * (RA_LIST_H - thumb) / RaMaxOffset());
+            FillRect(x, RA_LIST_Y, 18, RA_LIST_H, sStyle[STYLE_GRAY].fg);
+            FillRect(x + 2, y, 14, thumb, sStyle[STYLE_INK].fg);
+            AddHit(x - 3, RA_LIST_Y, 24, RA_LIST_H, HIT_RA_SCROLL);
+        }
+        if (sRaTotal)
+            snprintf(line, sizeof(line), "%lu-%lu of %lu | %s",
+                (unsigned long)(sRaOffset + 1),
+                (unsigned long)(sRaOffset + RA_ROWS < sRaTotal ? sRaOffset + RA_ROWS : sRaTotal),
+                (unsigned long)sRaTotal, CtrRaDevice_Compatibility());
+        else snprintf(line, sizeof(line), "No matching achievements");
         TextIn(Ascii(line), POP_X + 5, POP_BUTTON_Y - 14, POP_W - 10, 13, &sSmall, 'c', STYLE_GRAY, 6);
     } else {
         TextIn(Ascii("Read-only: no points or scores."),
-               POP_X + 5, top + 17, POP_W - 10, 18, &sSmall, 'c', STYLE_GRAY, 6);
+               POP_X + 5, POP_Y + 45, POP_W - 10, 18, &sSmall, 'c', STYLE_GRAY, 6);
 #ifdef CTR_RA_VAULT
-        TextIn(Ascii(CtrRaDevice_CanSessionLogin()
-                   ? "Unlock vault or sign in."
-                   : "Optional encrypted token vault."),
+        TextIn(Ascii(CtrRaDevice_CanSessionLogin() ? "Unlock vault or sign in." : "Optional encrypted token vault."),
 #else
         TextIn(Ascii("Signed in until you exit."),
 #endif
-               POP_X + 5, top + 35, POP_W - 10, 18, &sSmall, 'c', STYLE_GRAY, 6);
+               POP_X + 5, POP_Y + 63, POP_W - 10, 18, &sSmall, 'c', STYLE_GRAY, 6);
         TextIn(Ascii(CtrRaDevice_Compatibility()), POP_X + 5, POP_BUTTON_Y - 14,
                POP_W - 10, 13, &sSmall, 'c', STYLE_GRAY, 6);
     }
-    DrawRaPopupButtons(s, total);
+    DrawRaPopupButtons(s, all);
 }
 static void RaPage(int direction)
 {
-    size_t total = CtrRaDevice_Rows(0, NULL, 0);
-    if (!total) { CtrRaDevice_Retry(); return; }
-    if (direction < 0) sRaPage = sRaPage ? sRaPage - 1 : (total - 1) / RA_ROWS;
-    else sRaPage = (sRaPage + 1) % ((total + RA_ROWS - 1) / RA_ROWS);
-    sForceRedraw = TRUE;
+    if (!sRaBrowsing) { CtrRaDevice_Retry(); return; }
+    RaScroll(direction * RA_ROWS);
 }
 #endif
 
@@ -1213,14 +1274,16 @@ static void ActivateOption(u8 id)
     {
 #ifdef CTR_RA_PREVIEW
         if (sOptPopup == OPT_POPUP_RA) {
-            if (id == HIT_YES) { CtrRaDevice_Account(); sRaPage = 0; }
+            if (id == HIT_YES) { CtrRaDevice_Account(); sRaOffset = 0; sRaFilter = CTR_RA_ALL; }
             else if (id == HIT_NO) {
-                if (CtrRaDevice_CanSessionLogin()) { CtrRaDevice_SessionLogin(); sRaPage = 0; }
+                if (CtrRaDevice_CanSessionLogin()) { CtrRaDevice_SessionLogin(); sRaOffset = 0; sRaFilter = CTR_RA_ALL; }
                 else RaPage(1);
             }
 #ifdef CTR_RA_VAULT
             else if (id == HIT_CANCEL) CtrRaDevice_Vault();
 #endif
+            else if (id >= HIT_RA_ALL && id <= HIT_RA_REMAINING && sRaBrowsing)
+                RaFilter((CtrRaFilter)(id - HIT_RA_ALL));
             else if (id == HIT_OK) ClosePopup();
             sForceRedraw = TRUE;
             return;
@@ -1315,6 +1378,8 @@ static void PopupKeys(u16 down)
     if (sOptPopup == OPT_POPUP_RA) {
         if (down & (DPAD_LEFT | L_BUTTON)) RaPage(-1);
         else if (down & (DPAD_RIGHT | R_BUTTON)) RaPage(1);
+        else if (sRaBrowsing && (down & DPAD_UP)) RaScroll(-1);
+        else if (sRaBrowsing && (down & DPAD_DOWN)) RaScroll(1);
 #ifdef CTR_RA_VAULT
         else if (down & SELECT_BUTTON) ActivateOption(HIT_CANCEL);
 #endif

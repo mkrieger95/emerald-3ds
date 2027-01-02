@@ -876,6 +876,10 @@ static u8 ProcessTouch(u8 mode)
         sTouch.startX = sTouch.lastX = in->touchX;
         sTouch.startY = sTouch.lastY = in->touchY;
         sTouch.pressed = HitTest(in->touchX, in->touchY);
+#ifdef CTR_RA_PREVIEW
+        if (sOptPopup == OPT_POPUP_RA && sTouch.pressed == HIT_RA_SCROLL)
+            RaScrollTo(in->touchY);
+#endif
     }
     else if (in->touchActive && sTouch.active)
     {
@@ -885,6 +889,17 @@ static u8 ProcessTouch(u8 mode)
         sTouch.lastY = in->touchY;
         if (!sTouch.dragged && (dy > 8 || dy < -8 || dx > 8 || dx < -8))
             sTouch.dragged = TRUE;
+#ifdef CTR_RA_PREVIEW
+        if (sOptPopup == OPT_POPUP_RA && sTouch.pressed == HIT_RA_SCROLL)
+            RaScrollTo(in->touchY);
+        else if (sOptPopup == OPT_POPUP_RA && sTouch.pressed == HIT_RA_LIST && sTouch.dragged) {
+            int step = -dy / RA_PITCH;
+            if (step) {
+                RaScroll(step);
+                sTouch.startY -= step * RA_PITCH;
+            }
+        }
+#endif
     }
     else if (in->touchUp && sTouch.active)
     {

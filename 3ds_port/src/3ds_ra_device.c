@@ -387,6 +387,14 @@ size_t CtrRaDevice_Rows(size_t offset, CtrRaRow *rows, size_t count)
 {
     return sClosing ? 0 : CtrRaSession_Rows(sSession, offset, rows, count);
 }
+size_t CtrRaDevice_FilteredRows(CtrRaFilter filter, size_t offset, CtrRaRow *rows, size_t count)
+{
+    return sClosing ? 0 : CtrRaSession_FilteredRows(sSession, filter, offset, rows, count);
+}
+bool CtrRaDevice_ClientWarning(void)
+{
+    return !sClosing && CtrRaSession_ClientWarning(sSession);
+}
 
 bool CtrRaDevice_Retry(void) { return !sClosing && CtrRaSession_Retry(sSession); }
 

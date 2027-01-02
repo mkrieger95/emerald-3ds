@@ -93,7 +93,9 @@
 #include "global.h"
 #ifdef CTR_RA_PREVIEW
 #include "3ds_ra_device.h"
-static size_t sRaPage;
+static size_t sRaOffset, sRaTotal;
+static CtrRaFilter sRaFilter;
+static bool8 sRaBrowsing;
 #endif
 #include "3ds_locale.h"
 #include "3ds_daynight.h"
@@ -925,6 +927,7 @@ enum
     HIT_MAP_FLYER,         /* + party slot: who flies */
     HIT_SAFARI_AREA = 0xA0,   /* + Safari Zone area: its wild list */
     HIT_SAFARI_RETIRE = 0xA6, /* the Safari Zone's RETIRE */
+    HIT_RA_ALL = 0xB0, HIT_RA_MET, HIT_RA_REMAINING, HIT_RA_SCROLL, HIT_RA_LIST,
     HIT_OPTION = 0xC0,     /* + option row; +HIT_OPTION_BACK for its back half */
     HIT_PAGE = 0xE0,       /* + OPTIONS category tab; + 8 + group tab */
 };
