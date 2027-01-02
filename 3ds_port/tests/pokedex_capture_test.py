@@ -330,6 +330,35 @@ static void FieldVBlank(void) {}
 static void UnrelatedTask(u8 taskId) { (void)taskId; }
 static void SpriteCB_SlideCaughtMonToCenter(void *sprite) { (void)sprite; }
 static void SetVBlankCallback(IntrCallback callback) { gMain.vblankCallback = callback; }
+/* Match the actual bridge's window-query dependencies. A valid field
+ * popup should never leak into the caught-mon or ordinary Pokédex. */
+#define WINDOWS_MAX 32
+enum { WINDOW_BG, WINDOW_TILEMAP_LEFT, WINDOW_TILEMAP_TOP,
+       WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_PALETTE_NUM };
+struct Window {
+    struct { u8 bg, tilemapLeft, tilemapTop, width, height, paletteNum; } window;
+    u8 *tileData;
+};
+static struct Window gWindows[WINDOWS_MAX];
+static u8 mapNameId = 255, mapTile;
+static bool xlScreen = true, fieldActive, videoMapName;
+static bool CtrVideo_XlScreen(void) { return xlScreen; }
+static bool CtrGame_IsOverworld(void) { return fieldActive; }
+static u8 GetMapNamePopUpWindowId(void) { return mapNameId; }
+static unsigned GetWindowAttribute(u8 id, unsigned attribute) {
+    assert(id < WINDOWS_MAX);
+    const struct Window *w = &gWindows[id];
+    switch (attribute) {
+    case WINDOW_BG: return w->window.bg;
+    case WINDOW_TILEMAP_LEFT: return w->window.tilemapLeft;
+    case WINDOW_TILEMAP_TOP: return w->window.tilemapTop;
+    case WINDOW_WIDTH: return w->window.width;
+    case WINDOW_HEIGHT: return w->window.height;
+    case WINDOW_PALETTE_NUM: return w->window.paletteNum;
+    default: abort();
+    }
+}
+static void CtrVideo_SetMapNamePopup(bool active) { videoMapName = active; }
 static void CtrVideo_SetStage(bool active) { videoStage = active; }
 static void CtrVideo_SetStageFaded(bool faded) { videoStageFaded = faded; }
 static void CtrVideo_SetStageZoomed(bool zoomed) { videoStageZoomed = zoomed; }
@@ -402,6 +431,7 @@ bool8 CtrPokedex_IsCaughtMonPage(void);
 #define FALSE false
 static bool8 sCtrCaughtTap;
 '''
+        source += (ROOT / "3ds_port/include/ctr_xl_layout.h").read_text(encoding="utf-8") + "\n"
         source += bridge[bridge.index("#define CTR_STAGE_CALLBACKS"):bridge.index("static void RememberCallback(")]
         for signature in (
             "static void RememberCallback(", "static void SetCentredCallback(",
@@ -425,7 +455,7 @@ static void CheckCaught(void) {
     UpdateStage();
     assert(CtrPokedex_IsCaughtMonPage());
     assert(gMain.inBattle);
-    assert(videoCentred == CTR_CENTRED_POKEDEX_CAUGHT);
+    assert(videoCentred == CTR_CENTRED_POKEDEX_CAUGHT && !videoMapName);
     assert(!videoStage && !videoStageFaded && !videoStageZoomed && !videoBattle && !videoTransition);
     assert(sCentred.count <= 1);
     if (sCentred.count) {
@@ -438,7 +468,7 @@ static void CheckBattle(IntrCallback callback) {
     assert(!CtrPokedex_IsCaughtMonPage());
     assert(gMain.inBattle && gMain.vblankCallback == callback);
     assert(videoBattle && !videoStage && !videoTransition);
-    assert(videoCentred == CTR_CENTRED_NONE);
+    assert(videoCentred == CTR_CENTRED_NONE && !videoMapName);
 }
 static void Capture(u16 exitKey, IntrCallback callback) {
     memset(gTasks, 0, sizeof(gTasks));
@@ -527,6 +557,34 @@ int main(void) {
     assert(videoCentred == CTR_CENTRED_NONE && !videoBattle);
     memset(gTasks, 0, sizeof(gTasks));
     assert(!CtrPokedex_IsCaughtMonPage());
+    fieldActive = true;
+    mapNameId = 0;
+    gWindows[0] = (struct Window){{0, 1, 1, 10, 3, 14}, &mapTile};
+    UpdateStage();
+    assert(videoMapName);
+    xlScreen = false;
+    UpdateStage();
+    assert(!videoMapName);
+    xlScreen = true;
+    gWindows[1] = (struct Window){{0, 2, 2, 4, 4, 15}, &mapTile};
+    UpdateStage();
+    assert(!videoMapName);
+    gWindows[1].tileData = NULL;
+    UpdateStage();
+    assert(videoMapName);
+    CtrCentredPokedex_SetVBlankCallback(VBlankCB_Pokedex);
+    UpdateStage();
+    assert(!videoMapName && videoCentred == CTR_CENTRED_POKEDEX);
+    SetVBlankCallback(FieldVBlank);
+    UpdateStage();
+    assert(videoMapName);
+    gWindows[0].window.paletteNum = 15;
+    UpdateStage();
+    assert(!videoMapName);
+    gWindows[0].window.paletteNum = 14;
+    mapNameId = 255;
+    UpdateStage();
+    assert(!videoMapName);
     puts("PASS Pokédex capture: native lifecycle, NULL gaps, borrowed callbacks, A/B/tap exit, stale tap forgotten, repeated capture, battle return, field Pokédex");
     return 0;
 }
