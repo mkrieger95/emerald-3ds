@@ -23,7 +23,8 @@ float VoxelRelief_Base(const VoxelMapInstance *inst) { (void)inst; return 0.0f; 
 float VoxelRelief_Lean(void) { return 0.0f; }
 float CtrFieldView_Limit(float at, float before, float after, float low, float high, unsigned closed)
 { (void)before; (void)after; (void)low; (void)high; (void)closed; return at; }
-void CtrFieldView_SetVoxelShift(int x, int y) { (void)x; (void)y; }
+static int shiftX, shiftY;
+void CtrFieldView_SetVoxelShift(int x, int y) { shiftX=x;shiftY=y; }
 
 static int sFailures;
 
@@ -120,6 +121,30 @@ int main(void)
         Expect("swoop top: across", across, 2.0f * VOXEL_SWOOP_HALF_TILES
                * sinf(VOXEL_SWOOP_PITCH * VOXEL_DEG_TO_RAD) / VOXEL_PICTURE_HEIGHT, 0.0001f);
         Expect("swoop top: along", along, 2.0f * VOXEL_SWOOP_HALF_TILES / VOXEL_PICTURE_HEIGHT, 0.0001f);
+    }
+
+    /* C-stick look-ahead is bounded, smooth and absolute, not additive. */
+    for (unsigned z = 0; z < sizeof(zooms)/sizeof(zooms[0]); ++z)
+    {
+        VoxelCamera cam;
+        sZoom=zooms[z]; sPitch=40;
+        VoxelCamera_Init(&cam);
+        VoxelCamera_Snap(&cam,30.0f,20.0f);
+        VoxelCamera_SetLookAhead(&cam,5.0f,5.0f); /* clamps malformed input */
+        for(int i=0;i<120;i++) VoxelCamera_Update(&cam,30.0f,20.0f);
+        Expect("look ahead x",cam.targetX,30.5f+fminf(2.0f,cam.distance*0.15f),0.001f);
+        Expect("look ahead up",cam.targetZ,20.0f-fminf(1.5f,cam.distance*0.12f),0.001f);
+        if (shiftX != 0 || shiftY != 0) ++sFailures; /* simulation bounds unchanged */
+        VoxelCamera_SetLookAhead(&cam,0,0);
+        VoxelCamera_Update(&cam,30.0f,20.0f);
+        if (!(cam.targetX>30.5f && cam.targetZ<20.0f)) ++sFailures; /* no abrupt snap */
+        for(int i=0;i<120;i++) VoxelCamera_Update(&cam,30.0f,20.0f);
+        Expect("release recenters x",cam.targetX,30.5f,0.001f);
+        Expect("release recenters z",cam.targetZ,20.0f,0.001f);
+        VoxelCamera_SetLookAhead(&cam,1,1);
+        VoxelCamera_Snap(&cam,40.0f,15.0f);
+        Expect("map snap cancels x",cam.lookX,0,0.001f);
+        Expect("map snap cancels y",cam.lookY,0,0.001f);
     }
 
     if (sFailures)

@@ -199,6 +199,8 @@ void CtrPokenavList_SetSelected(u16 selected);
 void CtrPokenavMatchCall_SetOption(u16 cursor);
 void CtrMonMarkings_SetCursor(s8 cursor);
 bool8 CtrStorage_IsOpen(void);
+/* 0 unsafe, 1 box navigation ready, 2 cursor/box animation. */
+u8 CtrStorage_CstickBrowse(void);
 bool8 CtrStorage_OpenRemote(void);
 int CtrTitleScreen_RayquazaBg(void);
 void CtrStorage_Tap(s16 x, s16 y);
@@ -649,6 +651,7 @@ static u8 sLiveBagPocket;
 static u8 sLiveBagCursor[POCKETS_COUNT];
 static u8 sLiveBagScroll[POCKETS_COUNT];
 static bool8 sLiveBagPending;
+static CtrCstickState sCstick;
 
 /* The game's menus drawn here (not the classic menus): pokedex.c skips its
  * fades, which nobody sees then. */
@@ -1180,6 +1183,7 @@ static void BottomProfile(u32 frame, u8 mode, const uint64_t ticks[3], unsigned 
  */
 void CtrBottom_SoftReset(void)
 {
+    CtrCstick_Reset(&sCstick);
     sInGame = FALSE;
     sPreField = FALSE;
     sPadFollows = FALSE;
@@ -1236,6 +1240,94 @@ void CtrBottom_OnResume(void)
     sResumed = true;
 }
 
+static bool CstickField(void)
+{
+    /* Unlike FieldIdle(), permit walking: the Circle Pad still belongs to
+     * the player. Only the unobstructed field's MAP tab may pan. */
+    return sScreen == SCR_MAP && !gMain.inBattle && gMain.callback2 == CB2_Overworld
+        && !ArePlayerFieldControlsLocked() && !ScriptContext_IsEnabled()
+        && !gPaletteFade.active && !CtrStartMenu_Busy() && !sMapFly
+        && sFocus == FOCUS_NONE && sInside == INSIDE_NONE && !sSwallow
+        && !sSession.active && sPlan.kind == PLAN_NONE && CtrSettings_Voxel();
+}
+
+void CtrBottom_CstickLook(float *x, float *y)
+{
+    bool allowed = sCstick.context == CTR_CSTICK_LOOK && CstickField() && !CtrScenario_Active();
+    *x = allowed ? sCstick.lookX : 0.0f;
+    *y = allowed ? sCstick.lookY : 0.0f;
+}
+
+/* C-stick input never enters the general input decoder's GBA held mask.
+ * The live Bag owns only its passive cursor, not the game's inventory. */
+static void CstickFrame(u8 mode)
+{
+    const CtrInput *in = CtrInput_Get();
+    if (!in->cstickAvailable || CtrScenario_Active()) { CtrCstick_Reset(&sCstick); return; }
+    CtrCstickContext context = CTR_CSTICK_NONE;
+    bool ready = true;
+    bool active = in->cstickX > 22 || in->cstickX < -22 || in->cstickY > 22 || in->cstickY < -22;
+    if (!gMain.inBattle && !gPaletteFade.active && sFocus == FOCUS_NONE && sInside == INSIDE_NONE
+        && !sSwallow && !sMapFly && sPlan.kind == PLAN_NONE)
+    {
+        if (mode == MODE_FIELD && CstickField())
+            context = CTR_CSTICK_LOOK;
+        else if (mode == MODE_FIELD && sScreen == SCR_BAG && sShown.liveBag && sShown.screen == SCR_BAG
+                 && !sSession.active && !sLiveBagPending && gMain.callback2 == CB2_Overworld
+                 && !ArePlayerFieldControlsLocked() && !ScriptContext_IsEnabled() && !CtrStartMenu_Busy())
+            context = CTR_CSTICK_LIVE_BAG;
+        else if (mode == MODE_BAG_MENU && sShown.mode == mode)
+        {
+            /* Cheap cached state at rest; verify the actual view before
+             * any pulse, including transitions out of the list. */
+            const struct CtrBagView *view = &sShown.bv;
+            static struct CtrBagView live;
+            if (active || view->state != CTR_BAG_VIEW_LIST) view = CtrBag_GetView(&live) ? &live : NULL;
+            if (view && view->state == CTR_BAG_VIEW_LIST) {
+                context = CTR_CSTICK_BAG; ready = !view->pocketSwitch;
+            }
+        }
+        else if (mode == MODE_POKEDEX && sShown.mode == mode)
+        {
+            const struct CtrDexView *view = &sShown.dx;
+            static struct CtrDexView live;
+            if (active || view->state != CTR_DEX_VIEW_LIST) view = CtrPokedex_GetView(&live) ? &live : NULL;
+            if (view && view->state == CTR_DEX_VIEW_LIST) context = CTR_CSTICK_DEX;
+        }
+        else if (mode == MODE_STORAGE && CtrStorage_IsOpen())
+        {
+            u8 browse = CtrStorage_CstickBrowse();
+            if (browse) { context = CTR_CSTICK_PC; ready = browse == 1; }
+        }
+    }
+    bool manual = (in->held & CTR_KEY_GAME) != 0 || in->touchActive || sInjected != 0;
+    u16 key = CtrCstick_Update(&sCstick, context, in->cstickX, in->cstickY, manual, ready);
+    if (!key) return;
+    if (context == CTR_CSTICK_LIVE_BAG)
+    {
+        if (key == CTR_KEY_LEFT || key == CTR_KEY_RIGHT)
+            LiveBagTap(key == CTR_KEY_LEFT ? HIT_BAG_PREV : HIT_BAG_NEXT);
+        else if (sShown.bv.pocket == sLiveBagPocket && sShown.bv.total)
+        {
+            unsigned pocket = sLiveBagPocket;
+            int pos = sLiveBagCursor[pocket] + (key == CTR_KEY_UP ? -1 : 1);
+            int limit = sShown.bv.total - 1;
+            if (limit > 255) limit = 255;
+            if (pos < 0) pos = 0;
+            if (pos > limit) pos = limit;
+            if (pos == sLiveBagCursor[pocket]) return;
+            sLiveBagCursor[pocket] = pos;
+            if (pos < sLiveBagScroll[pocket]) sLiveBagScroll[pocket] = pos;
+            if (pos >= sLiveBagScroll[pocket] + CTR_BAG_ROWS)
+                sLiveBagScroll[pocket] = pos - CTR_BAG_ROWS + 1;
+            PlaySE(SE_SELECT);
+        }
+        sForceRedraw = TRUE;
+    }
+    else if (context == CTR_CSTICK_BAG || context == CTR_CSTICK_DEX || context == CTR_CSTICK_PC)
+        sInjected |= key; /* no A/B, no item action, no movement on the field */
+}
+
 void CtrBottom_Frame(void)
 {
     static u32 frames;
@@ -1257,6 +1349,7 @@ void CtrBottom_Frame(void)
     if (sResumed)
     {
         sResumed = false;
+        CtrCstick_Reset(&sCstick);
         if (sTouch.bag)
         {
             CtrBag_Touch(BAG_TOUCH_CANCEL, 0, 0);
@@ -1298,7 +1391,10 @@ void CtrBottom_Frame(void)
     if (sMapFly && (gMain.inBattle || sScreen != SCR_MAP))
         sMapFly = FALSE;
     if (BattleIntro(mode))
+    {
+        CtrCstick_Reset(&sCstick);
         return;
+    }
     /* A screen to leave for, not taken by the one on show as it closed: the
      * field opens it (OpenAsked), or it is dropped after four seconds. */
     if (sLeaveTo < SCR_COUNT && (mode == MODE_FIELD || mode >= MODE_BATTLE_INFO || ++sLeaveToWait > 240))
@@ -1311,6 +1407,7 @@ void CtrBottom_Frame(void)
     OpenAsked(mode);
     RunPlan();
     RunNav(mode);
+    CstickFrame(mode);
 
     /* The hidden menus: the top screen keeps the world meanwhile. */
     hold = UpdateSession(mode, sPlan.kind != PLAN_NONE);

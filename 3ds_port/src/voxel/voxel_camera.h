@@ -37,6 +37,7 @@ typedef struct
     /* The swoop's shift of the target (VoxelCamera_Swoop), taken off again
      * before the next follow step so it never feeds the damping. */
     float swoopX, swoopZ;
+    float lookX, lookY; /* normalized C-stick target for the field only */
     /* How far the sprite cards have tilted back from upright to face the
      * swoop's end camera (VOXEL_SWOOP_PITCH), 0..1 with the swoop itself
      * (voxel_entities.c). */
@@ -47,6 +48,8 @@ void VoxelCamera_Init(VoxelCamera *cam);
 /* Places the camera on the player with no interpolation (map change, re-entry). */
 void VoxelCamera_Snap(VoxelCamera *cam, float playerWorldX, float playerWorldZ);
 void VoxelCamera_Update(VoxelCamera *cam, float playerWorldX, float playerWorldZ);
+/* Bounded visual-only look-ahead, smoothed by the regular follow step. */
+void VoxelCamera_SetLookAhead(VoxelCamera *cam, float x, float y);
 /* The height of the ground under the player (VoxelRelief_LiftAt): followed
  * as the player is, or taken at once with `snap`. Call before Snap/Update. */
 void VoxelCamera_SetGround(VoxelCamera *cam, float ground, int snap);

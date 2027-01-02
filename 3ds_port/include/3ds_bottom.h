@@ -39,6 +39,8 @@ void CtrBottom_SoftReset(void);
 void CtrBottom_OnResume(void);
 /* Keys the bottom screen presses on the player's behalf this frame. */
 uint16_t CtrBottom_InjectedKeys(void);
+/* Visual-only player camera offset, rechecked against the live field. */
+void CtrBottom_CstickLook(float *x, float *y);
 /* The player's keys as the game should see them: none while the button
  * column has the X focus, or until the keys that left it are let go. */
 uint16_t CtrBottom_FilterKeys(uint16_t held);

@@ -1,0 +1,28 @@
+diff --git a/src/pokemon_storage_system.c b/src/pokemon_storage_system.c
+--- a/src/pokemon_storage_system.c
++++ b/src/pokemon_storage_system.c
+@@ -2266,6 +2266,24 @@
+     MSTATE_SCROLL_BOX_ITEM,
+     MSTATE_WAIT_ITEM_ANIM,
+ };
++
++#ifdef PLATFORM_3DS
++/* Read-only state gate for C-stick cursor pulses: never act during a
++ * confirmation, held-mon/item operation, multi-move or another PC task. */
++u8 CtrStorage_CstickBrowse(void)
++{
++    if (sStorage == NULL || gMain.callback2 != CB2_PokeStorage
++        || !FuncIsActiveTask(Task_PokeStorageMain) || IsMonBeingMoved()
++        || sMovingItemId != ITEM_NONE || sStorage->inBoxMovingMode != MOVE_MODE_NORMAL)
++        return 0;
++    if (sStorage->state == MSTATE_HANDLE_INPUT)
++        return 1;
++    if (sStorage->state == MSTATE_MOVE_CURSOR || sStorage->state == MSTATE_SCROLL_BOX
++        || sStorage->state == MSTATE_SCROLL_BOX_ITEM)
++        return 2;
++    return 0;
++}
++#endif
+ 
+ static void Task_PokeStorageMain(u8 taskId)
+ {

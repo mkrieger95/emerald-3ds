@@ -42,6 +42,22 @@ void CtrInput_Scan(void)
     hidCircleRead(&circle);
     sample.circleX = circle.dx;
     sample.circleY = circle.dy;
+    /* libctru's HID service initializes IRRST on New models. Query once;
+     * old consoles and failed hardware identification never read the nub. */
+    static bool checked, newModel;
+    if (!checked)
+    {
+        checked = true;
+        if (R_FAILED(APT_CheckNew3DS(&newModel))) newModel = false;
+    }
+    if (newModel && !CtrScenario_Active())
+    {
+        circlePosition nub = {0};
+        hidCstickRead(&nub);
+        sample.cstickAvailable = true;
+        sample.cstickX = nub.dx;
+        sample.cstickY = nub.dy;
+    }
     sample.touchActive = (raw & KEY_TOUCH) != 0;
     if (sample.touchActive)
     {

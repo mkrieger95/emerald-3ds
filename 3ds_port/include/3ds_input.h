@@ -21,6 +21,8 @@ typedef struct {
     int16_t circleX, circleY;
     bool touchActive;
     uint16_t touchX, touchY;
+    bool cstickAvailable;
+    int16_t cstickX, cstickY;
 } CtrInputSample;
 
 typedef struct {
@@ -32,7 +34,26 @@ typedef struct {
     uint16_t touchX, touchY; /* bottom pixels: 0..319, 0..239 */
     float touchNormX, touchNormY; /* 0..1, zero when not touching */
     int16_t circleX, circleY;
+    bool cstickAvailable;
+    int16_t cstickX, cstickY;
 } CtrInput;
+
+typedef enum {
+    CTR_CSTICK_NONE, CTR_CSTICK_LOOK, CTR_CSTICK_LIVE_BAG,
+    CTR_CSTICK_BAG, CTR_CSTICK_DEX, CTR_CSTICK_PC
+} CtrCstickContext;
+typedef struct {
+    CtrCstickContext context;
+    uint16_t direction;
+    unsigned age;
+    bool armed;
+    float lookX, lookY; /* normalized camera-only offset; positive Y is up */
+} CtrCstickState;
+/* Context changes require a neutral sample. Never returns movement keys in
+ * LOOK or NONE. In menus, only cardinal one-frame navigation pulses. */
+void CtrCstick_Reset(CtrCstickState *state);
+uint16_t CtrCstick_Update(CtrCstickState *state, CtrCstickContext context,
+                          int x, int y, bool manual, bool ready);
 
 /* Pure conversion shared by HID and host regression tests. */
 void CtrInput_Update(CtrInput *state, const CtrInputSample *sample);

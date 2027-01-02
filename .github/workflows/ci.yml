@@ -107,6 +107,9 @@ jobs:
         run: |
           cd 3ds_port
           gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude tests/input_test.c src/3ds_input_decode.c -o input_test && ./input_test
+          gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude tests/cstick_test.c src/3ds_input_decode.c -o cstick_test && ./cstick_test
+          python tests/cstick_context_test.py
+          gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Isrc/voxel tests/voxel_camera_pan_test.c -lm -o cstick_camera_test && ./cstick_camera_test
           gcc -std=c99 -O2 -Wall -Wextra -Werror -Iinclude tests/video_decode_test.c src/3ds_video_decode.c -o video_test && ./video_test
       - name: Day/night clock and lighting
         run: make -C 3ds_port verify-daynight verify-clock-store verify-encounters verify-night-lamps

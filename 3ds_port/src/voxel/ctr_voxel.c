@@ -36,6 +36,7 @@
 #include "3ds_daynight.h"
 #include "3ds_gpumem.h"
 #include "3ds_video.h"
+#include "3ds_bottom.h"
 #include "3ds_map_events.h"
 
 #include "ctr_voxel.h"
@@ -11204,6 +11205,12 @@ bool CtrVoxel_Update(void)
     }
     else if (!sBattle.on)
     {
+        float lookX = 0.0f, lookY = 0.0f;
+        /* No player-controlled look-ahead during the Fly or 2D transition
+         * cinematics; the scripted camera retains sole ownership. */
+        if (!sFly.active && sSwoop == 0.0f)
+            CtrBottom_CstickLook(&lookX, &lookY);
+        VoxelCamera_SetLookAhead(&sCamera, lookX, lookY);
         VoxelCamera_SetGround(&sCamera, VoxelEntities_PlayerGround(), 0);
         VoxelCamera_Update(&sCamera, smoothX, smoothZ);
     }

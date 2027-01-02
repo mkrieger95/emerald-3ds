@@ -64,6 +64,7 @@ void VoxelCamera_Init(VoxelCamera *cam)
     cam->fov = VOXEL_CAMERA_FOV;
     cam->ground = 0.0f;
     cam->swoopX = cam->swoopZ = 0.0f;
+    cam->lookX = cam->lookY = 0.0f;
     cam->lay = 0.0f;
 }
 
@@ -120,14 +121,13 @@ static float Between(float value, float lo, float hi)
  * still show a little past a side. The point the camera looks at is where
  * the player is, or where it stops instead.
  */
-static void StopAtEdges(const VoxelCamera *cam, float *x, float *z)
+static void StopAtEdges(const VoxelCamera *cam, float *x, float *z, float playerX, float playerZ)
 {
     const VoxelMapInstance *map = VoxelWorld_Instance(0);
     unsigned closed = VoxelWorld_ClosedEdges();
     float pitch = cam->pitch * VOXEL_DEG_TO_RAD, half = cam->fov * 0.5f * VOXEL_DEG_TO_RAD;
     float height = tanf(pitch) * cam->distance;
     float north, south, side, drawnBase;
-    float playerX = *x, playerZ = *z;
 
     if (map == NULL || closed == 0)
         return;
@@ -155,15 +155,33 @@ static void StopAtEdges(const VoxelCamera *cam, float *x, float *z)
  * people it reaches (3ds_field_view.h). */
 static void Aim(const VoxelCamera *cam, float playerWorldX, float playerWorldZ, float *x, float *z)
 {
-    *x = playerWorldX + VOXEL_TILE_MIDDLE;
-    *z = playerWorldZ;
-    StopAtEdges(cam, x, z);
+    float playerX = playerWorldX + VOXEL_TILE_MIDDLE, playerZ = playerWorldZ;
+    *x = playerX;
+    *z = playerZ;
+    StopAtEdges(cam, x, z, playerX, playerZ);
+    /* Preserve the game's normal field-view/activation shift. Looking
+     * ahead changes the rendered camera only, not the simulation bounds. */
     CtrFieldView_SetVoxelShift((int)floorf(*x - playerWorldX - VOXEL_TILE_MIDDLE + 0.5f),
                                (int)floorf(*z - playerWorldZ + 0.5f));
+    /* Use the existing map-edge and player-framing constraints. Limit
+     * look-ahead more tightly at high zoom and never rotate the camera. */
+    if (cam->lookX != 0.0f || cam->lookY != 0.0f)
+    {
+        *x += cam->lookX * fminf(2.0f, cam->distance * 0.15f);
+        *z -= cam->lookY * fminf(1.5f, cam->distance * 0.12f);
+        StopAtEdges(cam, x, z, playerX, playerZ);
+    }
+}
+
+void VoxelCamera_SetLookAhead(VoxelCamera *cam, float x, float y)
+{
+    cam->lookX = Between(x, -1.0f, 1.0f);
+    cam->lookY = Between(y, -1.0f, 1.0f);
 }
 
 void VoxelCamera_Snap(VoxelCamera *cam, float playerWorldX, float playerWorldZ)
 {
+    cam->lookX = cam->lookY = 0.0f;
     cam->swoopX = cam->swoopZ = 0.0f;
     AdaptDistance(cam);
     Aim(cam, playerWorldX, playerWorldZ, &cam->targetX, &cam->targetZ);
