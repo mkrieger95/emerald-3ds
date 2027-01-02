@@ -1013,14 +1013,14 @@ static void DrawRaPopup(const ViewState *s)
                  (unsigned long)total, CtrRaDevice_Compatibility());
         TextIn(Ascii(line), POP_X + 5, POP_BUTTON_Y - 14, POP_W - 10, 13, &sSmall, 'c', STYLE_GRAY, 6);
     } else {
-        TextIn(Ascii("Read only - no points or leaderboard submissions."),
+        TextIn(Ascii("Read-only: no points or scores."),
                POP_X + 5, top + 17, POP_W - 10, 18, &sSmall, 'c', STYLE_GRAY, 6);
 #ifdef CTR_RA_VAULT
         TextIn(Ascii(CtrRaDevice_CanSessionLogin()
-                   ? "Unlock vault or sign in for this session only."
-                   : "Optional passphrase-protected token vault."),
+                   ? "Unlock vault or sign in."
+                   : "Optional encrypted token vault."),
 #else
-        TextIn(Ascii("Account stays signed in only until exit."),
+        TextIn(Ascii("Signed in until you exit."),
 #endif
                POP_X + 5, top + 35, POP_W - 10, 18, &sSmall, 'c', STYLE_GRAY, 6);
         TextIn(Ascii(CtrRaDevice_Compatibility()), POP_X + 5, POP_BUTTON_Y - 14,
