@@ -74,6 +74,21 @@ class RandomizerLocaleTests(unittest.TestCase):
                         self.assertTrue(previous_end <= start < end <= len(text))
                         previous_end = end
 
+    def test_storage_source_hashes_for_all_five_locales(self):
+        # Native PC input hooks change the source hash even without changing
+        # any localized text. Keep all ROM-derived locale manifests in sync,
+        # including German and Japanese (not in the three stager tests).
+        relative = "src/pokemon_storage_system.c"
+        text = (TREE / relative).read_text(encoding="utf-8")
+        for language in ("spanish", "french", "italian", "german", "japanese"):
+            with self.subTest(language=language):
+                entry = self.manifest(language)["files"][relative]
+                self.assertEqual(digest(text.encode()), entry["sha256"])
+                previous_end = 0
+                for start, end, *_ in sorted(entry["edits"]):
+                    self.assertTrue(previous_end <= start < end <= len(text))
+                    previous_end = end
+
     @staticmethod
     def manifest(language):
         path = ROOT / "tools/locales" / (language + ".json.gz")
