@@ -163,8 +163,9 @@ jobs:
         env:
           RELEASE_IMAGE: ${{ steps.release-image.outputs.tag }}
         run: |
+          status=0
           docker run --rm -i --user "$(id -u):$(id -g)" -e HOME=/tmp \
-            -v "$GITHUB_WORKSPACE:/work" -w /work "$RELEASE_IMAGE" bash -e <<'BUILD'
+            -v "$GITHUB_WORKSPACE:/work" -w /work "$RELEASE_IMAGE" bash -e <<'BUILD' > "$RUNNER_TEMP/native-engine-build.log" 2>&1 || status=$?
           echo "::group::Bootstrap and prepare upstream sources"
           python3 -m py_compile tools/port_common/gen_asset_table.py
           python3 builder/tests/test_asset_table_compatibility.py
@@ -207,6 +208,21 @@ jobs:
           test ! -f build/upstream/3ds_port/romfs/stereo/backs.bin
           echo "::endgroup::"
           BUILD
+          if [ "$status" -ne 0 ]; then
+            echo "Native engine build failed ($status); relevant diagnostics:"
+            grep -Ein 'error:|fatal:|failed|undefined reference|cannot find|No such file|Error [0-9]|patch does not apply|CONFLICT|make\[.*\].*\*\*\*' "$RUNNER_TEMP/native-engine-build.log" | tail -n 80 || true
+            tail -n 80 "$RUNNER_TEMP/native-engine-build.log" | sed '/^::group::/d; /^::endgroup::/d'
+            exit "$status"
+          fi
+          tail -n 40 "$RUNNER_TEMP/native-engine-build.log" | sed '/^::group::/d; /^::endgroup::/d'
+      - name: Upload native failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: native-engine-build-log
+          path: ${{ runner.temp }}/native-engine-build.log
+          if-no-files-found: ignore
+          retention-days: 5
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: emerald3ds-engine
