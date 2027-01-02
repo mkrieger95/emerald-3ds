@@ -23,6 +23,9 @@
 #include "m4a.h"
 #include "scanline_effect.h"
 #include "item_menu.h"
+#include "menu.h"
+#include "window.h"
+#include "ctr_xl_layout.h"
 #include "party_menu.h"
 #include "battle.h"
 #include "constants/moves.h"
@@ -542,6 +545,32 @@ static void UpdateStage(void)
                          field ? "on" : "off", (unsigned long)sFrames);
         sFieldTransition = field;
     }
+    /* A window ID is meaningful only on the live field. Match the map
+     * popup's original frame dimensions so a recycled/dialogue ID cannot
+     * accidentally magnify another window. Reset the flag every frame. */
+    bool mapName = false;
+    if (CtrVideo_XlScreen() && !caughtMonPage && !sStage.on && !sCentred.on && !sBattle.on && !TransitionOn() && CtrGame_IsOverworld())
+    {
+        u8 id = GetMapNamePopUpWindowId();
+        if (id < WINDOWS_MAX && gWindows[id].tileData != NULL)
+            mapName = CtrXl_MapNameWindow(GetWindowAttribute(id, WINDOW_BG),
+                         GetWindowAttribute(id, WINDOW_TILEMAP_LEFT), GetWindowAttribute(id, WINDOW_TILEMAP_TOP),
+                         GetWindowAttribute(id, WINDOW_WIDTH), GetWindowAttribute(id, WINDOW_HEIGHT),
+                         GetWindowAttribute(id, WINDOW_PALETTE_NUM));
+        if (mapName)
+            for (unsigned i = 0; i < WINDOWS_MAX; ++i)
+            {
+                const struct Window *other = &gWindows[i];
+                if (i != id && other->tileData &&
+                    CtrXl_MapNameOverlap(other->window.bg, other->window.tilemapLeft,
+                        other->window.tilemapTop, other->window.width, other->window.height))
+                {
+                    mapName = false;
+                    break;
+                }
+            }
+    }
+    CtrVideo_SetMapNamePopup(mapName);
     CtrVideo_SetStage(!caughtMonPage && sStage.on);
     CtrVideo_SetStageFaded(!caughtMonPage && sStage.on && sStage.screen == 1);
     CtrVideo_SetStageZoomed(!caughtMonPage && sStage.on && sStage.screen == 2);

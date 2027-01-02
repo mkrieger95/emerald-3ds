@@ -447,6 +447,9 @@ void CtrVideo_SetStageContest(bool contest);
 /* Whether a field move's banner is up: BG0 then wraps across the whole
  * screen instead of being the text band (src/field_effect.c). */
 void CtrVideo_SetFieldBanner(bool banner);
+/* Location name window, not the field-move banner or normal dialogue. */
+void CtrVideo_SetMapNamePopup(bool shown);
+bool CtrVideo_XlScreen(void);
 /*
  * Which GBA screen shown centred the frames that follow are, if any: 1:1 at
  * the stage position, with the layers that wrap on the GBA and sprites

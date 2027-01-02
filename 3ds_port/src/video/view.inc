@@ -94,6 +94,7 @@ static bool sStageCoveredRequested, sStageCovered;
 /* The contest hall (CtrVideo_SetStageContest): a magnified stage of its own. */
 static bool sStageContestRequested, sStageContest;
 static bool sCentred;
+static bool sXlModel; /* queried once using CFGU; unknown is normal-size */
 static unsigned sCentredRequested, sCentredScreen;
 static bool sBattleRequested, sBattle;
 /*

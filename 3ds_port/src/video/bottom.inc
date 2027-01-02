@@ -337,6 +337,30 @@ static void ContestBlit(C3D_Tex *tex, float dx)
     C2D_DrawImageAt((C2D_Image){tex, &right}, dx + CTR_GAME_WIDTH - 8, CTR_GAME_HEIGHT - 48, 0, NULL, 1, 1);
 }
 
+/* Reuse the existing 400x240 render target and its filled margins. The
+ * same crop is used in both eyes and each stereo plane, before applying
+ * screen-pixel parallax. No new framebuffer, texture, or game data. */
+static bool XlPictureBlit(C3D_Tex *tex, float dx)
+{
+    if (!sXlModel) return false;
+    CtrXlCrop crop = CtrXl_PictureCrop(sXlModel,
+        sStage && !sStageZoomed && CtrTitleScreen_RayquazaBg() >= 0,
+        sCentred && sCentredScreen == CTR_CENTRED_STARTER);
+    if (crop.width == CTR_GAME_WIDTH) return false;
+    const Tex3DS_SubTexture picture = {(u16)crop.width, (u16)crop.height,
+        crop.x / 512.0f, 1.0f - crop.y / 256.0f,
+        (crop.x + crop.width) / 512.0f, 1.0f - (crop.y + crop.height) / 256.0f};
+    float scale = (float)CTR_GAME_WIDTH / crop.width;
+    C2D_Flush();
+    C3D_TexSetFilter(tex, GPU_LINEAR, GPU_LINEAR);
+    C3D_TexBind(0, tex);
+    C2D_DrawImageAt((C2D_Image){tex, &picture}, dx, 0, 0, NULL, scale, scale);
+    C2D_Flush();
+    C3D_TexSetFilter(tex, GPU_NEAREST, GPU_NEAREST);
+    C3D_TexBind(0, tex);
+    return true;
+}
+
 static void RenderEye(C3D_RenderTarget *target, uint32_t clear, float parallax)
 {
     const Tex3DS_SubTexture logical = {CTR_GAME_WIDTH, CTR_GAME_HEIGHT, 0, 1,
@@ -495,7 +519,8 @@ static void RenderEye(C3D_RenderTarget *target, uint32_t clear, float parallax)
     {
         C2D_ViewReset();
         Blend(5, false, false);
-        C2D_DrawImageAt((C2D_Image){&sSurface, &logical}, 0, 0, 0, NULL, 1, 1);
+        if (!XlPictureBlit(&sSurface, 0.0f))
+            C2D_DrawImageAt((C2D_Image){&sSurface, &logical}, 0, 0, 0, NULL, 1, 1);
     }
     C2D_Flush();
     C3D_FrameSplit(0);

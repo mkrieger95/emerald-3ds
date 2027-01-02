@@ -206,6 +206,12 @@ void CtrVideo_SetFieldBanner(bool banner)
 {
     sFieldBanner = banner;
 }
+static bool sMapNamePopup;
+bool CtrVideo_XlScreen(void) { return sXlModel; }
+void CtrVideo_SetMapNamePopup(bool shown)
+{
+    sMapNamePopup = shown;
+}
 /* The 2D field this frame: its text backgrounds are drawn from layer
  * textures kept up to date cell by cell (LayerRenderCells). */
 static bool sFieldLayers;

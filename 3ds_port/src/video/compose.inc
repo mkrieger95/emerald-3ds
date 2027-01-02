@@ -251,6 +251,39 @@ static void TransitionObjInset(void)
 static bool WindowLightShown(void);
 static void WindowLight(void);
 
+/* Keep all BG0 content outside the map-name frame at 1:1. The frame's
+ * occupied 12x5 tiles are disjoint from the rest of the text map. Its
+ * vertical scroll is also magnified, so the slide still begins fully
+ * offscreen. Use only the plain full-frame field route; any scripted
+ * window/scissor/effect falls back to the existing compositor. */
+static bool DrawXlMapNameBg(unsigned bg)
+{
+    if (!sXlModel || !sMapNamePopup || bg != 0) return false;
+    unsigned scrollX = Reg(0x10) & 511, scrollY = Reg(0x12) & 511;
+    if (!(sFieldUi || sFieldVoxel) || sFieldBanner || sStage || sBattle || sCentred
+        || sTransitionCompose || sScissored || (Reg(0) & 0xE000) || (Reg(8) >> 14) != 0
+        || sZoom != 1.0f || sClipX0 != 0 || sClipY0 != 0 || sClipX1 < 256 || sClipY1 < CTR_GAME_HEIGHT
+        || !CtrXl_MapNameVisible(sXlModel, sMapNamePopup, scrollX, scrollY))
+        return false;
+
+    int bottom = CTR_XL_MAP_POPUP_H - (int)scrollY;
+    /* Tile-aligned boundaries in source coordinates, including VOFS. */
+    DrawTextSpan(0, CTR_XL_MAP_POPUP_W, 256, 0, CTR_GAME_HEIGHT);
+    DrawTextSpan(0, 0, CTR_XL_MAP_POPUP_W, bottom, CTR_GAME_HEIGHT);
+    float offX = sOffX, offY = sOffY;
+    /* Keep the frame's original left/top anchor; don't zoom the terrain or
+     * any other BG0 content, and restore the transform before other layers. */
+    sZoom = CTR_XL_MAP_POPUP_SCALE;
+    sOffX += (1.0f - sZoom) * (CTR_VIEW_X + sLayerShift);
+    sOffY += (1.0f - sZoom) * CTR_VIEW_Y;
+    DrawTextSpan(0, 0, CTR_XL_MAP_POPUP_W, -(int)scrollY, bottom);
+    sZoom = 1.0f;
+    sOffX = offX;
+    sOffY = offY;
+    ViewBase();
+    return true;
+}
+
 static void Layers(unsigned mask)
 {
     unsigned display = Reg(0), mode = display & 7;
@@ -299,7 +332,7 @@ static void Layers(unsigned mask)
             if (sFieldUi && bg == 0 && !sFieldBanner) sLayerShift += CTR_FIELD_UI_SHIFT / sShiftZoom;
             if ((mode == 1 && bg == 2) || mode == 2) DrawAffineBg(bg);
             else if (sBattle && (bg == 0 || (BattleBoxLayers() & (1u << bg)))) DrawBattleTextLayer(bg);
-            else if (!DrawLineBg(bg) && !DrawFieldBgTex(bg) && !DrawStageBgTex(bg) && !DrawBandBgTex(bg)
+            else if (!DrawXlMapNameBg(bg) && !DrawLineBg(bg) && !DrawFieldBgTex(bg) && !DrawStageBgTex(bg) && !DrawBandBgTex(bg)
                      && !DrawBattleBgTex(bg))
             {
                 DrawTextBg(bg);

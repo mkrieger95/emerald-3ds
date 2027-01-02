@@ -6,6 +6,8 @@
  * the order they are included below, and each sees every static before it.
  * scripts/video_cut.py keeps the table of the cut. */
 #include <citro2d.h>
+#include <3ds/services/cfgu.h>
+#include "ctr_xl_layout.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -162,7 +164,15 @@ bool CtrVideo_Init(void)
     if (!sTopRight) CtrLog_Write(CTR_LOG_VIDEO, "no right eye target: 3D disabled");
     {
         bool newModel = false;
+        u8 model = 0xff;
 
+        if (R_SUCCEEDED(cfguInit()))
+        {
+            if (R_FAILED(CFGU_GetSystemModel(&model))) model = 0xff;
+            cfguExit();
+        }
+        sXlModel = CtrXl_IsLargeModel(model);
+        CtrLog_Write(CTR_LOG_VIDEO, "XL scene scaling %s (model %u)", sXlModel ? "on" : "off", (unsigned)model);
         if (R_FAILED(APT_CheckNew3DS(&newModel))) newModel = false;
         /* The voxel world per eye: a New 3DS has the frame for it. */
 #ifdef CTR_VOXEL_STEREO

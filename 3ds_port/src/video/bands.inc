@@ -596,7 +596,8 @@ static void BlitBands(C3D_RenderTarget *target, unsigned count, float parallax)
      * (ContestBlit), displaced in screen pixels after the magnifying, so its
      * depths are the same whole pixels as any other screen's. */
     if (sStageContest) ContestBlit(&sBandTex[count - 1], 0.0f);
-    else C2D_DrawImageAt((C2D_Image){&sBandTex[count - 1], &logical}, 0, 0, 0, NULL, 1, 1);
+    else if (!XlPictureBlit(&sBandTex[count - 1], 0.0f))
+        C2D_DrawImageAt((C2D_Image){&sBandTex[count - 1], &logical}, 0, 0, 0, NULL, 1, 1);
     Blend(5, false, false);
     for (int band = (int)count - 2; band >= 0; --band)
         if (sBandUsed[band])
@@ -604,7 +605,8 @@ static void BlitBands(C3D_RenderTarget *target, unsigned count, float parallax)
             float dx = parallax * sPlaneRamp * BandDepth(band, count);
 
             if (sStageContest) ContestBlit(&sBandTex[band], dx);
-            else C2D_DrawImageAt((C2D_Image){&sBandTex[band], &logical}, dx, 0, 0, NULL, 1, 1);
+            else if (!XlPictureBlit(&sBandTex[band], dx))
+                C2D_DrawImageAt((C2D_Image){&sBandTex[band], &logical}, dx, 0, 0, NULL, 1, 1);
         }
     C2D_Flush();
 }
